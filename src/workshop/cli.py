@@ -73,10 +73,11 @@ STEPS = {
 
 
 def step_line(stage: str, step: str) -> str:
-    """Where this step sits in its stage: 'Baseline · step 2 of 4:  collect ✓ → upload ◀ → wait → check'."""
+    """Where this step sits in its stage: 'Baseline · step 2 of 4:  collect → upload ◀ → wait → check'. Position only: it
+    doesn't know whether the earlier steps ran, so it never ticks them (a tick before 'run collect first' contradicts it)."""
     order = STEPS[stage]
     i = order.index(step)
-    chain = " → ".join(f"{s} ✓" if n < i else f"{s} ◀" if n == i else s for n, s in enumerate(order))
+    chain = " → ".join(f"{s} ◀" if n == i else s for n, s in enumerate(order))
     return f"{stage.capitalize()} · step {i + 1} of {len(order)}:  {chain}"
 
 

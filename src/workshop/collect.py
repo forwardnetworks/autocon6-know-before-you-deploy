@@ -18,6 +18,9 @@ import tempfile
 import time
 from pathlib import Path
 
+import httpx
+from forward_sdk.errors import ForwardTransportError
+
 from workshop import fingerprint, lab, show
 from workshop.config import Settings
 from workshop.forward import Forward
@@ -60,7 +63,7 @@ def ensure(settings: Settings, fwd: Forward, log) -> Path:
     home.mkdir(parents=True, exist_ok=True)
     show.sdk(log, f"client_software.download(…)   the collector for Forward {release}, from your Forward server")
     with tempfile.TemporaryDirectory(dir=home) as tmp:
-        package = fwd.download_collector(Path(tmp))
+        package = _download(fwd, Path(tmp), log)
         fit = compatible(release, package.file_name)
         if fit == "refuse":
             raise CollectError(f"server runs {release} but served {package.file_name!r}; refusing a collector from another release line")
@@ -73,6 +76,22 @@ def ensure(settings: Settings, fwd: Forward, log) -> Path:
     (home / "package.json").write_text(json.dumps({"file": package.file_name, "sha256": package.sha256, "size": package.size}) + "\n")
     log(f"  collector {package.file_name} ready (sha256 {package.sha256[:12]})")
     return binary
+
+
+def _download(fwd: Forward, directory: Path, log, tries: int = 2):
+    """The package (about 225 MB). Live (2026-12-04): a Codespace on a struggling machine had it cut off three times
+    ("peer closed connection without sending complete message body"). Once more by itself, then say what to do."""
+    for attempt in range(1, tries + 1):
+        try:
+            return fwd.download_collector(directory)
+        except (httpx.TransportError, ForwardTransportError) as exc:
+            if attempt == tries:
+                raise CollectError(
+                    f"the collector download from Forward failed twice ({exc}). Run this step again. Still failing, or is "
+                    "everything in the Codespace very slow? See 'If something goes wrong' (docs/exercises/stuck.md)"
+                ) from exc
+            log(f"  the download failed ({exc}); trying once more")  # the SDK removes its own partial file
+    raise AssertionError("unreachable")
 
 
 def collector_info(binary: Path) -> dict[str, str]:
